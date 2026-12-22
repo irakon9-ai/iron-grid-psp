@@ -2,7 +2,8 @@ name: Build PSP EBOOT
 
 on:
   push:
-    branches: [main]
+    branches:
+      - main
   workflow_dispatch:
 
 jobs:
@@ -12,12 +13,29 @@ jobs:
       image: ghcr.io/pspdev/pspdev:develop
     steps:
       - uses: actions/checkout@v4
+
+      - name: Ensure build tools and PSPDEV PATH
+        run: |
+          export PSPDEV="${PSPDEV:-/usr/local/pspdev}"
+          echo "PSPDEV=$PSPDEV" >> "$GITHUB_ENV"
+          echo "$PSPDEV/bin" >> "$GITHUB_PATH"
+          if command -v apk >/dev/null 2>&1; then
+            command -v python3 >/dev/null 2>&1 || apk add --no-cache python3
+            command -v cmake >/dev/null 2>&1 || apk add --no-cache cmake make
+          elif command -v apt-get >/dev/null 2>&1; then
+            if ! command -v python3 >/dev/null 2>&1 || ! command -v cmake >/dev/null 2>&1; then
+              apt-get update && apt-get install -y python3 cmake make
+            fi
+          fi
+
       - name: Generate 100 original stages
         run: python3 scripts/generate_levels.py
+
       - name: Configure and build
         run: |
-          cmake -S . -B build -DCMAKE_TOOLCHAIN_FILE="$PSPDEV/psp/share/pspdev.cmake"
+          psp-cmake -S . -B build
           cmake --build build
+
       - name: Upload EBOOT.PBP and levels
         uses: actions/upload-artifact@v4
         with:
