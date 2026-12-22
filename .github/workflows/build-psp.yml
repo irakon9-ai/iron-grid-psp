@@ -1,45 +1,35 @@
-name: Build PSP EBOOT
+cmake_minimum_required(VERSION 3.11)
+project(iron_grid_psp)
 
-on:
-  push:
-    branches:
-      - main
-  workflow_dispatch:
+set(CMAKE_CXX_STANDARD 11)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-jobs:
-  build:
-    runs-on: ubuntu-latest
-    container:
-      image: ghcr.io/pspdev/pspdev:develop
-    steps:
-      - uses: actions/checkout@v4
+find_package(PkgConfig REQUIRED)
+pkg_check_modules(SDL2 REQUIRED sdl2)
 
-      - name: Ensure build tools and PSPDEV PATH
-        run: |
-          export PSPDEV="${PSPDEV:-/usr/local/pspdev}"
-          echo "PSPDEV=$PSPDEV" >> "$GITHUB_ENV"
-          echo "$PSPDEV/bin" >> "$GITHUB_PATH"
-          if command -v apk >/dev/null 2>&1; then
-            command -v python3 >/dev/null 2>&1 || apk add --no-cache python3
-            command -v cmake >/dev/null 2>&1 || apk add --no-cache cmake make
-          elif command -v apt-get >/dev/null 2>&1; then
-            if ! command -v python3 >/dev/null 2>&1 || ! command -v cmake >/dev/null 2>&1; then
-              apt-get update && apt-get install -y python3 cmake make
-            fi
-          fi
+add_executable(${PROJECT_NAME} src/main.cpp)
+target_include_directories(${PROJECT_NAME} PRIVATE ${SDL2_INCLUDE_DIRS})
+target_link_directories(${PROJECT_NAME} PRIVATE ${SDL2_LIBRARY_DIRS})
+target_link_libraries(${PROJECT_NAME} PRIVATE
+    SDL2main
+    ${SDL2_LIBRARIES}
+    GL
+    pspvram
+    pspvfpu
+    pspdisplay
+    pspgu
+    pspge
+    pspaudio
+    pspctrl
+    psphprm
+    psppower
+)
 
-      - name: Generate 100 original stages
-        run: python3 scripts/generate_levels.py
-
-      - name: Configure and build
-        run: |
-          psp-cmake -S . -B build
-          cmake --build build
-
-      - name: Upload EBOOT.PBP and levels
-        uses: actions/upload-artifact@v4
-        with:
-          name: iron-grid-psp
-          path: |
-            build/EBOOT.PBP
-            levels/
+create_pbp_file(
+    TARGET ${PROJECT_NAME}
+    ICON_PATH NULL
+    BACKGROUND_PATH NULL
+    PREVIEW_PATH NULL
+    TITLE "Iron Grid"
+    VERSION 01.00
+)
