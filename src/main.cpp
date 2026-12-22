@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
+#include "embedded_levels.hpp"
 
 namespace {
 
@@ -83,36 +84,6 @@ bool rectsOverlap(float ax, float ay, float aw, float ah,
     return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
 }
 
-bool loadStageFile(const char* path, std::array<SubTile, SUB_GRID * SUB_GRID>& grid) {
-    FILE* fp = std::fopen(path, "r");
-    if (!fp) return false;
-
-    grid.fill(EMPTY);
-    char line[64];
-    int ty = 0;
-    while (ty < GRID_TILES && std::fgets(line, sizeof(line), fp)) {
-        for (int tx = 0; tx < GRID_TILES && line[tx] != '\0' && line[tx] != '\n'; ++tx) {
-            SubTile t = EMPTY;
-            switch (line[tx]) {
-                case '#': t = BRICK; break;
-                case '@': t = STEEL; break;
-                case '~': t = WATER; break;
-                case '%': t = BUSH; break;
-                case 'B': t = BASE; break;
-                default: t = EMPTY; break;
-            }
-            for (int sy = 0; sy < SUB_PER_TILE; ++sy) {
-                for (int sx = 0; sx < SUB_PER_TILE; ++sx) {
-                    grid[(ty * SUB_PER_TILE + sy) * SUB_GRID + (tx * SUB_PER_TILE + sx)] = t;
-                }
-            }
-        }
-        ++ty;
-    }
-    std::fclose(fp);
-    return ty == GRID_TILES;
-}
-
 void drawCustomBrickSubTile(SDL_Renderer* r, int x, int y, int size, int sx, int sy) {
     SDL_Rect cell{x, y, size, size};
     SDL_SetRenderDrawColor(r, 186, 74, 34, 255);
@@ -148,11 +119,7 @@ public:
         bullets.clear();
         enemies.clear();
 
-        char path[64];
-        std::snprintf(path, sizeof(path), "levels/stage_%03d.txt", stageNum);
-        if (!loadStageFile(path, grid)) {
-            loadFallbackMap();
-        }
+        loadEmbeddedStage(stageNum);
 
         player = Tank{};
         player.x = 4 * 20.0f + 2.0f;
@@ -166,7 +133,7 @@ public:
     void handleButtonDown(int btn) {
         if (gameOver || stageClear) {
             if (btn == BTN_START || btn == BTN_CROSS) {
-                int nextStage = stageClear ? ((stage % 100) + 1) : 1;
+                int nextStage = stageClear ? ((stage % embedded::STAGE_COUNT) + 1) : 1;
                 resetStage(nextStage);
             }
             return;
@@ -320,27 +287,14 @@ private:
     bool gameOver = false;
     bool stageClear = false;
 
-    void loadFallbackMap() {
-        static const char* kMap[GRID_TILES] = {
-            ".............",
-            "..#..#.#..#..",
-            "..#..#@#..#..",
-            ".##.......##.",
-            "....#...#....",
-            "~~..#.#.#..~~",
-            "%%.##.#.##.%%",
-            "....#...#....",
-            ".##..###..##.",
-            "..#..#.#..#..",
-            ".....###.....",
-            ".....#B#.....",
-            ".....#.#....."
-        };
+    void loadEmbeddedStage(int stageNum) {
+        int idx = std::max(0, std::min(stageNum - 1, embedded::STAGE_COUNT - 1));
         grid.fill(EMPTY);
         for (int ty = 0; ty < GRID_TILES; ++ty) {
-            for (int tx = 0; tx < GRID_TILES; ++tx) {
+            const char* row = embedded::kStages[idx][ty];
+            for (int tx = 0; tx < GRID_TILES && row[tx] != '\0'; ++tx) {
                 SubTile t = EMPTY;
-                switch (kMap[ty][tx]) {
+                switch (row[tx]) {
                     case '#': t = BRICK; break;
                     case '@': t = STEEL; break;
                     case '~': t = WATER; break;
@@ -534,7 +488,7 @@ int main(int, char**) {
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_JOYSTICK) < 0) return 1;
 
     SDL_Window* window = SDL_CreateWindow(
-        "Iron Grid",
+        "Embedded Levels",
         SDL_WINDOWPOS_CENTERED,
         SDL_WINDOWPOS_CENTERED,
         SCREEN_W,
